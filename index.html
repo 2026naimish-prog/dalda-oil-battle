@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Dalda Oil Battle Royale</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09110e;color:#f5f4e9;font:14px system-ui}main{max-width:850px;margin:auto;padding:12px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.brand{font-size:clamp(20px,5vw,30px);font-weight:1000;letter-spacing:1px;color:#f4cb53}.sub{font-size:11px;color:#a7b5a8}.panel{background:#18251e;border:1px solid #3c5844;border-radius:12px;padding:10px;margin:8px 0}.buttons{display:flex;gap:8px;flex-wrap:wrap}button,input{border:1px solid #58745d;border-radius:10px;padding:12px;background:#263c2d;color:white;font-weight:800;font-size:14px}button.primary{background:#c99b32;color:#182015;border:0}input{min-width:0;flex:1}#game{height:min(64vh,570px);min-height:340px;width:100%;display:block;border-radius:14px;border:1px solid #536e56;background:#344c3b;touch-action:none}.hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.meter{flex:1;min-width:100px;background:#1a2a20;padding:8px;border-radius:9px;font-size:12px}.track{height:7px;background:#344337;border-radius:8px;margin-top:5px;overflow:hidden}.fill{height:100%;background:#65d66e;width:100%}.controls{display:flex;justify-content:space-between;gap:12px;align-items:center}.pad{display:grid;grid-template-columns:repeat(3,43px);gap:4px}.pad button{padding:8px 0;font-size:18px;touch-action:none}.spray{background:#a47b20;border-radius:50%;height:75px;width:75px}.small{font-size:11px;color:#aab8aa}.hidden{display:none}#status{color:#f4ce5a;font-weight:800}
+</style></head><body><main>
+<div class="top"><div><div class="brand">DALDA OIL BATTLE</div><div class="sub">ONLINE MULTIPLAYER · INDUSTRIAL ARENA</div></div><div class="panel">ROUND 01</div></div>
+<div class="panel"><div class="buttons"><input id="name" maxlength="18" placeholder="Your player name"><button class="primary" id="public">PUBLIC MATCH</button></div><div class="buttons" style="margin-top:8px"><button id="create">CREATE PRIVATE ROOM</button><input id="code" maxlength="6" placeholder="ROOM CODE" style="max-width:130px;text-transform:uppercase"><button id="join">JOIN</button></div><div class="small" id="roomline">Choose public matchmaking or create a private room.</div></div>
+<div class="hud"><div class="meter"><b id="p1label">PLAYER 1</b> <span id="hp1">100</span> HP<div class="track"><div class="fill" id="bar1"></div></div></div><div class="meter"><b id="p2label">OPPONENT</b> <span id="hp2">100</span> HP<div class="track"><div class="fill" id="bar2"></div></div></div><div class="meter">STATUS<br><span id="status">NOT CONNECTED</span></div></div>
+<canvas id="game"></canvas>
+<div class="panel controls"><div><div class="small">MOVE · LEFT THUMB</div><div class="pad"><span></span><button data-dir="up">↑</button><span></span><button data-dir="left">←</button><button data-dir="down">↓</button><button data-dir="right">→</button></div></div><button class="spray" id="spray">🟡<br>SPRAY</button><div class="small" style="max-width:125px">Aim with movement direction. Hold spray to splash the rival with yellow Dalda liquid.</div></div>
+<div class="small">Prototype note: the network room/matchmaking server is included in this project. It must be deployed to a public host before two phones can connect over the internet.</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const socket=io();let myId=null,roomCode=null,players=[],me=null,pressed={},yaw=0,started=false,lastInput=0;
+const $=id=>document.getElementById(id),name=()=>$('name').value.trim()||'Player';
+socket.on('connect',()=>{myId=socket.id;$('status').textContent='CONNECTED';});
+socket.on('notice',t=>$('roomline').textContent=t);
+socket.on('roomState',r=>{roomCode=r.code;players=r.players;$('roomline').textContent=(r.private?'PRIVATE ROOM ':'ROOM ')+r.code+' · '+players.length+'/2 players';$('code').value=r.code;renderHud();});
+socket.on('matchStart',()=>{started=true;$('status').textContent='FIGHT!';$('roomline').textContent='Match started — spray your opponent!';});
+socket.on('snapshot',s=>{players=s.players;renderHud();});
+socket.on('hit',()=>{for(let i=0;i<12;i++)splash(THREE.MathUtils.randFloatSpread(1),THREE.MathUtils.randFloatSpread(1));});
+socket.on('matchOver',m=>{$('status').textContent=m.winner+' WINS';$('roomline').textContent='Match over · Winner: '+m.winner;started=false;});
+$('public').onclick=()=>socket.emit('findPublic',name());
+$('create').onclick=()=>socket.emit('createPrivate',name());
+$('join').onclick=()=>socket.emit('joinPrivate',{code:$('code').value.trim(),name:name()});
+const canvas=$('game'),renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x71816e);scene.fog=new THREE.Fog(0x71816e,24,65);
+const camera=new THREE.PerspectiveCamera(58,1,.1,100);camera.position.set(0,12,19);
+scene.add(new THREE.HemisphereLight(0xddebd8,0x34402d,2));
+const sun=new THREE.DirectionalLight(0xffe2ad,3);sun.position.set(-8,18,9);sun.castShadow=true;scene.add(sun);
+const mat=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(42,42),mat(0x65794f));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function box(x,y,z,w,h,d,color){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+for(let i=-18;i<=18;i+=3){box(i,.02,0,.035,.02,38,0x87916b);box(0,.025,i,38,.02,.035,0x87916b);}
+box(0,2,-20,42,4,.8,0x76644d);box(-20,2,0,.8,4,42,0x76644d);box(20,2,0,.8,4,42,0x76644d);
+for(let i=0;i<9;i++){let x=(i%3-1)*11,z=(Math.floor(i/3)-1)*10;box(x,1,z,3,2,3,i%2?0x96734d:0x7d6347);box(x,2.1,z,3.1,.15,3.1,0x423a2d);}
+const oilMat=new THREE.MeshStandardMaterial({color:0xf2c51d,roughness:.22,metalness:.05});
+const actors=new Map();let myPos={x:-7,z:0};
+function makeActor(id,color){let group=new THREE.Group();let body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,.85,4,8),mat(color));body.position.y=1.25;body.castShadow=true;group.add(body);let head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0xb98762));head.position.y=2.12;group.add(head);let can=new THREE.Mesh(new THREE.CylinderGeometry(.28,.3,.75,16),mat(0xd2a522));can.rotation.z=Math.PI/2;can.position.set(.8,1.35,0);group.add(can);let label=new THREE.Sprite(new THREE.SpriteMaterial({map:textTexture(id),transparent:true}));label.position.y=2.8;group.add(label);scene.add(group);actors.set(id,group);return group;}
+function textTexture(t){let c=document.createElement('canvas');c.width=256;c.height=64;let x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 34px system-ui';x.textAlign='center';x.fillText(t,128,43);let tx=new THREE.CanvasTexture(c);return tx;}
+function renderHud(){players.forEach((p,i)=>{let n=i+1;$('p'+n+'label').textContent=p.name;$('hp'+n).textContent=Math.ceil(p.hp);$('bar'+n).style.width=p.hp+'%';if(p.id===myId)me=p;});players.forEach(p=>{if(!actors.has(p.id))makeActor(p.name,p.color);});}
+function splash(x,z){let m=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),oilMat);m.position.set(x,1.4,z);scene.add(m);let vx=(Math.random()-.5)*.2,vz=(Math.random()-.5)*.2;let life=35;function step(){if(--life<=0){scene.remove(m);return;}m.position.x+=vx;m.position.y-=.025;m.position.z+=vz;requestAnimationFrame(step);}step();}
+let local={x:-7,z:0};function send(){if(!socket.connected||!roomCode)return;let dx=(pressed.right?1:0)-(pressed.left?1:0),dz=(pressed.down?1:0)-(pressed.up?1:0);if(dx||dz){local.x=Math.max(-17,Math.min(17,local.x+dx*.16));local.z=Math.max(-17,Math.min(17,local.z+dz*.16));yaw=Math.atan2(dx,dz);}socket.emit('input',{x:local.x,z:local.z,yaw});}
+function animate(){requestAnimationFrame(animate);if(started){send();if(pressed.fire&&Date.now()-lastInput>260){socket.emit('spray');lastInput=Date.now();}}
+players.forEach(p=>{let a=actors.get(p.id);if(a){a.position.x+=(p.id===myId?local.x:p.x-a.position.x)*.35;a.position.z+=(p.id===myId?local.z:p.z-a.position.z)*.35;a.rotation.y=p.yaw||0;}});
+let target=actors.get(myId);if(target){camera.position.lerp(new THREE.Vector3(target.position.x,10,target.position.z+13),.06);camera.lookAt(target.position.x,1,target.position.z);}
+renderer.render(scene,camera);}
+function resize(){let w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}window.addEventListener('resize',resize);resize();animate();
+document.querySelectorAll('[data-dir]').forEach(b=>{let d=b.dataset.dir;b.addEventListener('pointerdown',e=>{e.preventDefault();pressed[d]=true;});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>pressed[d]=false));});
+$('spray').addEventListener('pointerdown',e=>{e.preventDefault();pressed.fire=true;});['pointerup','pointercancel','pointerleave'].forEach(ev=>$('spray').addEventListener(ev,()=>pressed.fire=false));
+</script></body></html>
